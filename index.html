@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>绚丽烟花秀 - 平安夜定制版（真实雪花）</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+            background-color: #000;
+            background-image: 
+                linear-gradient(to top, #020a02 0%, #051405 15%, transparent 30%),
+                radial-gradient(circle at 50% 0%, #0d1a33 0%, #050a14 40%, #000000 80%);
+            background-attachment: fixed;
+            background-size: cover;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 1px;
+            height: 1px;
+            background: transparent;
+            box-shadow: 
+                10vw 10vh #fff, 20vw 20vh #fff, 30vw 5vh #fff, 40vw 30vh #fff, 50vw 10vh #fff,
+                60vw 15vh #fff, 70vw 30vh #fff, 80vw 10vh #fff, 90vw 20vh #fff, 95vw 50vh #fff,
+                5vw 60vh #fff, 15vw 70vh #fff, 25vw 80vh #fff, 35vw 60vh #fff, 45vw 75vh #fff,
+                55vw 65vh #fff, 65vw 80vh #fff, 75vw 60vh #fff, 85vw 70vh #fff, 95vw 85vh #fff;
+            opacity: 0.3; 
+            animation: twinkle 5s infinite alternate;
+        }
+        
+        .stars::after {
+            content: " ";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 2px;
+            height: 2px;
+            background: transparent;
+            box-shadow: 
+                12vw 15vh #aaa, 22vw 25vh #aaa, 32vw 15vh #aaa, 42vw 35vh #aaa, 52vw 15vh #aaa,
+                62vw 25vh #aaa, 72vw 35vh #aaa, 82vw 15vh #aaa, 92vw 25vh #aaa,
+                8vw 55vh #aaa, 18vw 65vh #aaa, 28vw 55vh #aaa, 38vw 75vh #aaa, 48vw 55vh #aaa;
+            opacity: 0.2;
+        }
+
+        @keyframes twinkle {
+            0% { opacity: 0.2; transform: scale(0.8); }
+            100% { opacity: 0.4; transform: scale(1.2); }
+        }
+
+        canvas {
+            display: block;
+            cursor: crosshair;
+            position: relative;
+            z-index: 2; 
+        }
+
+        #instructions {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255, 255, 255, 0.4); 
+            font-size: 18px;
+            pointer-events: none;
+            text-align: center;
+            transition: opacity 1s;
+            z-index: 3;
+            text-shadow: 0 0 10px rgba(0,0,0,0.8);
+        }
+
+        /* === 底部输入控制栏 === */
+        #input-ui {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            display: flex;
+            gap: 10px;
+            width: 90%;
+            max-width: 400px;
+            opacity: 0.9;
+            transition: opacity 0.3s;
+        }
+
+        #input-ui:hover, #input-ui:focus-within {
+            opacity: 1;
+        }
+
+        #firework-input {
+            flex: 1;
+            padding: 10px 15px;
+            border-radius: 25px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            background: rgba(0, 0, 0, 0.5);
+            color: white;
+            outline: none;
+            font-size: 16px;
+            backdrop-filter: blur(5px);
+        }
+
+        #firework-input::placeholder {
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        #send-btn {
+            padding: 10px 25px;
+            border-radius: 25px;
+            border: none;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            backdrop-filter: blur(5px);
+            transition: background 0.2s, transform 0.1s;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        #send-btn:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        #send-btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="stars"></div>
+
+    <div id="instructions">点击屏幕发射烟花<br>输入文字可定制专属效果</div>
+    
+    <div id="input-ui">
+        <input type="text" id="firework-input" placeholder="输入想要发射的文字..." maxlength="20">
+        <button id="send-btn">发射</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+    <canvas id="textCanvas" style="display:none;"></canvas>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const instructions = document.getElementById('instructions');
+
+        const inputField = document.getElementById('firework-input');
+        const sendBtn = document.getElementById('send-btn');
+
+        const textCanvas = document.getElementById('textCanvas');
+        const textCtx = textCanvas.getContext('2d');
+        textCanvas.width = 400; 
+        textCanvas.height = 250;
+
+        let cw = window.innerWidth;
+        let ch = window.innerHeight;
+        canvas.width = cw;
+        canvas.height = ch;
+
+        let fireworks = [];
+        let particles = [];
+        // 【修改】移除了 snowflakes 数组
+        let delayEvents = [];
+
+        let mousedown = false;
+        let mx, my;
+
+        let currentTextList = []; 
+        let currentTextIndex = 0;
+
+        // 【修改】移除了 Snowflake 类和 initSnowflakes 函数
+
+        // ==========================================
+        // UI 交互逻辑
+        // ==========================================
+        
+        function handleSend() {
+            const text = inputField.value.trim();
+            if (text) {
+                currentTextList = Array.from(text);
+                currentTextIndex = 0;
+                
+                inputField.value = '';
+                inputField.placeholder = "文字已装填！点击屏幕发射...";
+                
+                setTimeout(() => {
+                    inputField.placeholder = "输入想要发射的文字...";
+                }, 3000);
+            }
+        }
+
+        sendBtn.addEventListener('click', handleSend);
+        
+        inputField.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                handleSend();
+            }
+        });
+
+        document.getElementById('input-ui').addEventListener('mousedown', function(e) { e.stopPropagation(); });
+        document.getElementById('input-ui').addEventListener('touchstart', function(e) { e.stopPropagation(); });
+
+
+        // ==========================================
+        // 音效系统
+        // ==========================================
+        let audioCtx;
+        let isWindPlaying = false; 
+        let isMusicPlaying = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            playWindSound();
+            playSilentNight(); 
+        }
+
+        function playSilentNight() {
+            if (!audioCtx || isMusicPlaying) return;
+            isMusicPlaying = true;
+
+            const N = {
+                'G3': 196.00, 'A3': 220.00, 'B3': 246.94,
+                'C4': 261.63, 'D4': 293.66, 'E4': 329.63, 'F4': 349.23, 'G4': 392.00, 'A4': 440.00, 'B4': 493.88,
+                'C5': 523.25, 'D5': 587.33, 'E5': 659.25, 'F5': 698.46, 'G5': 783.99, 'A5': 880.00
+            };
+
+            const melody = [
+                {n: N.G4, d: 1.5}, {n: N.A4, d: 0.5}, {n: N.G4, d: 1}, {n: N.E4, d: 3},
+                {n: N.G4, d: 1.5}, {n: N.A4, d: 0.5}, {n: N.G4, d: 1}, {n: N.E4, d: 3},
+                {n: N.D5, d: 2},   {n: N.D5, d: 1},   {n: N.B4, d: 3},
+                {n: N.C5, d: 2},   {n: N.C5, d: 1},   {n: N.G4, d: 3},
+                {n: N.A4, d: 2},   {n: N.A4, d: 1},   {n: N.C5, d: 1.5}, {n: N.B4, d: 0.5}, {n: N.A4, d: 1},
+                {n: N.G4, d: 1.5}, {n: N.A4, d: 0.5}, {n: N.G4, d: 1},   {n: N.E4, d: 3},
+                {n: N.A4, d: 2},   {n: N.A4, d: 1},   {n: N.C5, d: 1.5}, {n: N.B4, d: 0.5}, {n: N.A4, d: 1},
+                {n: N.G4, d: 1.5}, {n: N.A4, d: 0.5}, {n: N.G4, d: 1},   {n: N.E4, d: 3},
+                {n: N.D5, d: 2},   {n: N.D5, d: 1},   {n: N.F5, d: 1.5}, {n: N.D5, d: 0.5}, {n: N.B4, d: 1},
+                {n: N.C5, d: 3},   {n: N.E5, d: 3},
+                {n: N.C5, d: 1.5}, {n: N.G4, d: 0.5}, {n: N.E4, d: 1}, {n: N.G4, d: 1}, {n: N.F4, d: 1}, {n: N.D4, d: 1},
+                {n: N.C4, d: 4}
+            ];
+
+            let noteTime = audioCtx.currentTime;
+            const tempo = 0.6; 
+
+            melody.forEach(note => {
+                if (!note.n) { 
+                    noteTime += note.d * tempo;
+                    return;
+                }
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                
+                osc.type = 'sine'; 
+                osc.frequency.value = note.n;
+
+                gain.gain.setValueAtTime(0, noteTime);
+                gain.gain.linearRampToValueAtTime(0.15, noteTime + 0.1); 
+                gain.gain.exponentialRampToValueAtTime(0.001, noteTime + note.d * tempo * 1.5); 
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start(noteTime);
+                osc.stop(noteTime + note.d * tempo * 2); 
+
+                noteTime += note.d * tempo;
+            });
+
+            let totalDuration = noteTime - audioCtx.currentTime;
+            setTimeout(() => {
+                isMusicPlaying = false;
+                playSilentNight();
+            }, totalDuration * 1000);
+        }
+
+        function playWindSound() {
+            if (!audioCtx || isWindPlaying) return;
+            isWindPlaying = true;
+
+            const bufferSize = audioCtx.sampleRate * 5; 
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            noise.loop = true; 
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 400; 
+            filter.Q.value = 0.5; 
+
+            const gain = audioCtx.createGain();
+            gain.gain.value = 0.05; 
+
+            const lfo = audioCtx.createOscillator();
+            lfo.type = 'sine';
+            lfo.frequency.value = 0.15; 
+
+            const lfoGain = audioCtx.createGain();
+            lfoGain.gain.value = 200; 
+
+            lfo.connect(lfoGain);
+            lfoGain.connect(filter.frequency);
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            noise.start();
+            lfo.start();
+        }
+
+        function playLaunchSound() {
+            if (!audioCtx) return;
+            const t = audioCtx.currentTime;
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle'; 
+            osc.frequency.setValueAtTime(120, t);
+            osc.frequency.exponentialRampToValueAtTime(40, t + 0.1); 
+            
+            gain.gain.setValueAtTime(0.3, t);
+            gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15); 
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(t);
+            osc.stop(t + 0.15);
+
+            const bufferSize = audioCtx.sampleRate * 1.5; 
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(400, t);
+            filter.frequency.linearRampToValueAtTime(1000, t + 0.5); 
+
+            const noiseGain = audioCtx.createGain();
+            noiseGain.gain.setValueAtTime(0.2, t);
+            noiseGain.gain.exponentialRampToValueAtTime(0.01, t + 0.8);
+
+            noise.connect(filter);
+            filter.connect(noiseGain);
+            noiseGain.connect(audioCtx.destination);
+            noise.start(t);
+        }
+
+        function playExplosionSound() {
+            if (!audioCtx) return;
+            const t = audioCtx.currentTime;
+
+            const bufferSize = audioCtx.sampleRate * 2;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(800, t); 
+            filter.frequency.exponentialRampToValueAtTime(100, t + 1);
+
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.5, t); 
+            gain.gain.exponentialRampToValueAtTime(0.01, t + 1.2); 
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start(t);
+        }
+
+        function playPopSound() {
+            if (!audioCtx) return;
+            if (Math.random() > 0.15) return; 
+
+            const t = audioCtx.currentTime;
+
+            const bufferSize = audioCtx.sampleRate * 0.05; 
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'highpass';
+            filter.frequency.setValueAtTime(1000, t); 
+
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.05, t); 
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05); 
+
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start(t);
+        }
+
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function calculateDistance(p1x, p1y, p2x, p2y) {
+            let xDistance = p1x - p2x;
+            let yDistance = p1y - p2y;
+            return Math.sqrt(Math.pow(xDistance, 2) + Math.pow(yDistance, 2));
+        }
+
+        function getLetterPoints(char) {
+            let width = textCanvas.width;
+            let height = textCanvas.height;
+            let centerX = width / 2;
+            let centerY = height / 2;
+
+            textCtx.clearRect(0, 0, width, height);
+            textCtx.fillStyle = "white";
+
+            if (char === 'heart') {
+                let scale = 7; 
+                textCtx.save();
+                textCtx.translate(centerX, centerY);
+                textCtx.scale(scale, -scale); 
+                textCtx.beginPath();
+                for (let t = 0; t <= Math.PI * 2; t += 0.01) {
+                    let x = 16 * Math.pow(Math.sin(t), 3);
+                    let y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+                    textCtx.lineTo(x, y);
+                }
+                textCtx.fill();
+                textCtx.restore();
+            } else {
+                if (char.length > 1) {
+                    textCtx.font = "bold 120px 'Microsoft YaHei', Arial, sans-serif"; 
+                } else {
+                    textCtx.font = "bold 150px 'Microsoft YaHei', sans-serif"; 
+                }
+                textCtx.textAlign = "center";
+                textCtx.textBaseline = "middle";
+                textCtx.fillText(char, centerX, centerY); 
+            }
+
+            let points = [];
+            let data = textCtx.getImageData(0, 0, width, height).data;
+
+            let step = 2; 
+            for (let y = 0; y < height; y += step) {
+                for (let x = 0; x < width; x += step) {
+                    let index = (y * width + x) * 4 + 3; 
+                    if (data[index] > 128) {
+                        let probability = (char === 'heart') ? 0.3 : 0.6;
+                        if (Math.random() > probability) {
+                            points.push({
+                                x: x - centerX,
+                                y: y - centerY
+                            });
+                        }
+                    }
+                }
+            }
+            return points;
+        }
+
+        class Firework {
+            constructor(sx, sy, tx, ty) {
+                this.x = sx;
+                this.y = sy;
+                this.bx = sx;
+                this.by = sy;
+                this.sx = sx;
+                this.sy = sy;
+                this.tx = tx;
+                this.ty = ty;
+                this.distanceToTarget = calculateDistance(sx, sy, tx, ty);
+                this.distanceTraveled = 0;
+                this.coordinates = [];
+                this.coordinateCount = 3;
+                while (this.coordinateCount--) {
+                    this.coordinates.push([this.x, this.y]);
+                }
+                this.angle = Math.atan2(ty - sy, tx - sx);
+                this.speed = 2;
+                this.acceleration = 1.05;
+                this.brightness = random(50, 70);
+                this.targetRadius = 1;
+                this.hue = random(0, 360); 
+
+                this.wobble = random(0, Math.PI * 2);
+                this.wobbleSpeed = 0.4;
+                this.wobbleAmplitude = 10;
+                
+                playLaunchSound();
+            }
+
+            update(index) {
+                this.coordinates.pop();
+                this.coordinates.unshift([this.x, this.y]);
+
+                if (this.targetRadius < 8) this.targetRadius += 0.3;
+                else this.targetRadius = 1;
+
+                this.speed *= this.acceleration;
+                let vx = Math.cos(this.angle) * this.speed;
+                let vy = Math.sin(this.angle) * this.speed;
+                this.bx += vx;
+                this.by += vy;
+
+                this.wobble += this.wobbleSpeed;
+                let perpAngle = this.angle + Math.PI / 2;
+                let offset = Math.sin(this.wobble) * this.wobbleAmplitude;
+                this.x = this.bx + Math.cos(perpAngle) * offset;
+                this.y = this.by + Math.sin(perpAngle) * offset;
+
+                this.distanceTraveled = calculateDistance(this.sx, this.sy, this.bx, this.by);
+
+                if (this.distanceTraveled >= this.distanceToTarget) {
+                    createParticles(this.x, this.y, this.hue, "primary");
+                    
+                    delayEvents.push({
+                        timer: 80, 
+                        x: this.x,
+                        y: this.y,
+                        hue: this.hue 
+                    });
+
+                    fireworks.splice(index, 1);
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.lineWidth = 1; 
+                ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+                ctx.lineTo(this.x, this.y);
+                ctx.strokeStyle = 'hsl(' + this.hue + ', 100%, ' + this.brightness + '%)';
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.arc(this.tx, this.ty, this.targetRadius, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+        }
+
+        class Particle {
+            constructor(x, y, hue, type, distFromCenter = 0) {
+                this.x = x;
+                this.y = y;
+                this.type = type; 
+                this.coordinates = [];
+
+                if (this.type === "text") {
+                    this.coordinateCount = 3; 
+                    this.angle = random(0, Math.PI * 2); 
+                    this.speed = random(0.1, 0.5); 
+                    this.friction = 0.95; 
+                    this.gravity = 0.25; 
+                    this.hue = hue; 
+                    
+                    if (hue === 0 && distFromCenter !== undefined) {
+                        let brightnessBoost = Math.max(0, (150 - distFromCenter) / 150 * 40);
+                        this.brightness = 50 + brightnessBoost; 
+                    } else {
+                        this.brightness = random(60, 80); 
+                    }
+
+                    this.alpha = 1; 
+                    this.decay = random(0.007, 0.01); 
+                } else if (this.type === "secondary") {
+                    this.coordinateCount = 2;
+                    this.angle = random(0, Math.PI * 2);
+                    this.angleSpeed = random(0.02, 0.08) * (random(0, 1) > 0.5 ? 1 : -1);
+                    this.speed = random(2, 6);
+                    this.friction = 0.95;
+                    this.gravity = 1;
+                    this.hue = hue + random(0, 30);
+                    this.brightness = random(50, 80);
+                    this.alpha = 1;
+                    this.decay = random(0.01, 0.02);
+                } else {
+                    this.coordinateCount = 5;
+                    this.angle = random(0, Math.PI * 2);
+                    this.speed = random(1, 10);
+                    this.friction = 0.95;
+                    this.gravity = 1;
+                    this.hue = hue;
+                    this.brightness = random(50, 80);
+                    this.alpha = 1;
+                    this.decay = random(0.007, 0.019);
+                }
+
+                while (this.coordinateCount--) {
+                    this.coordinates.push([this.x, this.y]);
+                }
+            }
+
+            update(index) {
+                this.coordinates.pop();
+                this.coordinates.unshift([this.x, this.y]);
+
+                if (this.type === "secondary") {
+                    this.angle += this.angleSpeed;
+                }
+
+                this.speed *= this.friction;
+                this.x += Math.cos(this.angle) * this.speed;
+                this.y += Math.sin(this.angle) * this.speed + this.gravity;
+                this.alpha -= this.decay;
+
+                if (this.alpha <= 0) {
+                    particles.splice(index, 1);
+                    
+                    if (this.type === "primary") {
+                        createParticles(this.x, this.y, this.hue, "secondary");
+                    }
+                }
+            }
+
+            draw() {
+                let sx = this.coordinates[this.coordinates.length - 1][0];
+                let sy = this.coordinates[this.coordinates.length - 1][1];
+
+                ctx.beginPath();
+                
+                if (this.type === "text") {
+                    ctx.lineWidth = 0.5; 
+                    ctx.moveTo(sx, sy);
+                    ctx.lineTo(this.x, this.y);
+                    ctx.strokeStyle = 'hsla(' + this.hue + ', 100%, ' + this.brightness + '%, ' + this.alpha + ')';
+                    ctx.stroke();
+                    
+                    ctx.beginPath();
+                    ctx.fillStyle = 'hsla(' + this.hue + ', 100%, ' + (this.brightness + 20) + '%, ' + this.alpha + ')'; 
+                    ctx.arc(this.x, this.y, 0.5, 0, Math.PI * 2); 
+                    ctx.fill();
+                    
+                } else if (this.type === "primary") {
+                    ctx.lineWidth = 1; 
+                    ctx.moveTo(sx, sy);
+                    ctx.lineTo(this.x, this.y);
+                    let gradient = ctx.createLinearGradient(this.x, this.y, sx, sy);
+                    gradient.addColorStop(0, 'rgba(255, 255, 255, ' + this.alpha + ')'); 
+                    gradient.addColorStop(0.02, 'hsla(' + this.hue + ', 100%, 50%, ' + this.alpha + ')');
+                    gradient.addColorStop(1, 'hsla(' + this.hue + ', 100%, 25%, ' + this.alpha + ')');
+                    ctx.strokeStyle = gradient;
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.fillStyle = 'rgba(255, 255, 255, ' + this.alpha + ')';
+                    ctx.arc(this.x, this.y, 0.8, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.lineWidth = 1; 
+                    ctx.moveTo(sx, sy);
+                    ctx.lineTo(this.x, this.y);
+                    ctx.strokeStyle = 'hsla(' + this.hue + ', 100%, ' + this.brightness + '%, ' + this.alpha + ')';
+                    ctx.stroke();
+                    
+                    ctx.beginPath();
+                    ctx.fillStyle = 'rgba(255, 255, 255, ' + this.alpha * 0.8 + ')';
+                    ctx.arc(this.x, this.y, 0.8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        function createParticles(x, y, hue, type) {
+            if (type === "primary") {
+                playExplosionSound();
+            }
+
+            if (type === "secondary") {
+                playPopSound();
+            }
+
+            if (type === "text") {
+                if (currentTextList.length === 0) return;
+
+                let char = currentTextList[currentTextIndex];
+                currentTextIndex = (currentTextIndex + 1) % currentTextList.length;
+
+                let displayHue = hue;
+                if (char === 'heart') {
+                    displayHue = 0; 
+                }
+
+                let points = getLetterPoints(char);
+                let scale = 1.5; 
+                
+                for (let i = 0; i < points.length; i++) {
+                    let p = points[i];
+                    let px = x + p.x * scale;
+                    let py = y + p.y * scale;
+                    
+                    let dist = Math.sqrt(p.x * p.x + p.y * p.y) * scale;
+                    
+                    particles.push(new Particle(px, py, displayHue, "text", dist));
+                }
+            } else {
+                let particleCount = (type === "secondary") ? 8 : 180;
+                while (particleCount--) {
+                    particles.push(new Particle(x, y, hue, type));
+                }
+            }
+        }
+
+        function loop() {
+            requestAnimationFrame(loop);
+
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.1)'; 
+            ctx.fillRect(0, 0, cw, ch);
+            ctx.globalCompositeOperation = 'lighter'; 
+
+            // 【修改】移除了雪花绘制循环
+
+            let i = fireworks.length;
+            while (i--) {
+                fireworks[i].draw();
+                fireworks[i].update(i);
+            }
+
+            let j = particles.length;
+            while (j--) {
+                particles[j].draw();
+                particles[j].update(j);
+            }
+
+            let k = delayEvents.length;
+            while(k--) {
+                let event = delayEvents[k];
+                event.timer--;
+                if(event.timer <= 0) {
+                    createParticles(event.x, event.y, event.hue, "text");
+                    delayEvents.splice(k, 1);
+                }
+            }
+        }
+
+        canvas.addEventListener('mousemove', function(e) {
+            mx = e.pageX - canvas.offsetLeft;
+            my = e.pageY - canvas.offsetTop;
+        });
+
+        canvas.addEventListener('mousedown', function(e) {
+            e.preventDefault();
+            mousedown = true;
+            if(instructions.style.opacity !== '0') instructions.style.opacity = '0';
+            
+            initAudio();
+
+            mx = e.pageX - canvas.offsetLeft;
+            my = e.pageY - canvas.offsetTop;
+            fireworks.push(new Firework(cw / 2, ch, mx, my));
+        });
+
+        canvas.addEventListener('mouseup', function(e) {
+            e.preventDefault();
+            mousedown = false;
+        });
+
+        canvas.addEventListener('touchstart', function(e) {
+            e.preventDefault();
+            mousedown = true;
+            if(instructions.style.opacity !== '0') instructions.style.opacity = '0';
+            
+            initAudio();
+
+            mx = e.touches[0].pageX - canvas.offsetLeft;
+            my = e.touches[0].pageY - canvas.offsetTop;
+            fireworks.push(new Firework(cw / 2, ch, mx, my));
+        });
+
+        canvas.addEventListener('touchmove', function(e) {
+            e.preventDefault();
+            mx = e.touches[0].pageX - canvas.offsetLeft;
+            my = e.touches[0].pageY - canvas.offsetTop;
+        });
+
+        canvas.addEventListener('touchend', function(e) {
+            e.preventDefault();
+            mousedown = false;
+        });
+
+        window.addEventListener('resize', function() {
+            cw = window.innerWidth;
+            ch = window.innerHeight;
+            canvas.width = cw;
+            canvas.height = ch;
+        });
+
+        loop();
+
+    </script>
+</body>
+</html>
